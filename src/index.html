@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https://api.anthropic.com https://fonts.googleapis.com https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.anthropic.com;">
+<title>DeepWork</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:#0C0D10; --surface:#13151C; --card:#191C26; --border:#22263A;
+  --muted:#353A52; --dim:#5A6080; --text:#C4C9DC; --hi:#EDF0FB;
+  --amber:#F0A500; --amber-lo:rgba(240,165,0,0.10);
+  --green:#3EC97A; --green-lo:rgba(62,201,122,0.10);
+  --red:#E05C5C; --red-lo:rgba(224,92,92,0.10);
+  --blue:#5B8DEF;
+}
+body { background:var(--bg); color:var(--text); font-family:'Inter',sans-serif; font-size:14px; min-height:100vh; display:flex; flex-direction:column; user-select:none; }
+header { display:flex; align-items:center; padding:0 28px; height:52px; border-bottom:1px solid var(--border); background:var(--surface); flex-shrink:0; gap:14px; -webkit-app-region:drag; }
+.logo { font-family:'Instrument Serif',serif; font-size:20px; color:var(--hi); -webkit-app-region:no-drag; }
+.logo em { color:var(--amber); font-style:italic; }
+.header-pill { display:flex; align-items:center; gap:7px; background:var(--card); border:1px solid var(--border); border-radius:20px; padding:4px 13px; font-family:'DM Mono',monospace; font-size:11px; color:var(--dim); -webkit-app-region:no-drag; }
+.pulse { width:7px; height:7px; border-radius:50%; background:var(--muted); transition:background 0.4s, box-shadow 0.4s; }
+.pulse.on { background:var(--green); box-shadow:0 0 8px var(--green); }
+.pulse.brk { background:var(--blue); box-shadow:0 0 8px var(--blue); }
+.locked-badge { margin-left:auto; display:none; align-items:center; gap:6px; background:var(--red-lo); border:1px solid var(--red); border-radius:20px; padding:4px 13px; font-size:11px; color:var(--red); font-family:'DM Mono',monospace; -webkit-app-region:no-drag; }
+.locked-badge.show { display:flex; }
+.app { flex:1; display:grid; grid-template-columns:1fr 340px; overflow:hidden; height:calc(100vh - 52px); }
+.goal-panel { padding:28px 36px; overflow-y:auto; display:flex; flex-direction:column; gap:22px; }
+.panel-label { font-family:'DM Mono',monospace; font-size:10px; letter-spacing:0.14em; text-transform:uppercase; color:var(--dim); margin-bottom:9px; }
+.goal-textarea { width:100%; min-height:90px; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px 16px; color:var(--hi); font-family:'Inter',sans-serif; font-size:14px; line-height:1.6; resize:none; outline:none; transition:border-color 0.2s; user-select:text; }
+.goal-textarea:focus { border-color:var(--amber); }
+.goal-textarea::placeholder { color:var(--muted); }
+.goal-textarea:disabled { opacity:0.45; cursor:not-allowed; }
+.analyze-btn { display:flex; align-items:center; gap:7px; padding:10px 20px; background:var(--amber); border:none; border-radius:10px; color:#0C0D10; font-weight:600; font-size:14px; cursor:pointer; font-family:'Inter',sans-serif; transition:opacity 0.15s; }
+.analyze-btn:hover { opacity:0.88; }
+.analyze-btn:disabled { opacity:0.4; cursor:not-allowed; }
+.manual-btn { display:flex; align-items:center; justify-content:center; gap:7px; padding:9px 20px; background:transparent; border:1px solid var(--border); border-radius:10px; color:var(--dim); font-size:13px; cursor:pointer; font-family:'Inter',sans-serif; transition:border-color .15s,color .15s; }
+.manual-btn:hover { border-color:var(--muted); color:var(--text); }
+.manual-btn:disabled { opacity:0.4; cursor:not-allowed; }
+.thinking { display:none; align-items:center; gap:9px; color:var(--dim); font-size:13px; font-style:italic; }
+.thinking.show { display:flex; }
+.dots span { display:inline-block; width:5px; height:5px; border-radius:50%; background:var(--amber); animation:blink 1.2s infinite; }
+.dots span:nth-child(2){animation-delay:.2s;} .dots span:nth-child(3){animation-delay:.4s;}
+@keyframes blink{0%,80%,100%{opacity:.15;}40%{opacity:1;}}
+.ai-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:18px 20px; display:none; flex-direction:column; gap:14px; }
+.ai-card.show { display:flex; }
+.ai-goal-title { font-family:'Instrument Serif',serif; font-size:18px; color:var(--hi); line-height:1.3; }
+.ai-rationale { font-size:13px; line-height:1.65; border-left:2px solid var(--amber); padding-left:12px; color:var(--dim); }
+.chip-group { display:flex; flex-direction:column; gap:8px; }
+.chip-group-label { font-size:10px; font-family:'DM Mono',monospace; color:var(--dim); text-transform:uppercase; letter-spacing:.1em; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; }
+.chip { display:flex; align-items:center; gap:5px; padding:4px 10px; border-radius:20px; font-family:'DM Mono',monospace; font-size:12px; border:1px solid transparent; cursor:pointer; transition:opacity .15s; user-select:none; }
+.chip:hover{opacity:.7;} .chip.blocked{background:var(--red-lo);border-color:var(--red);color:var(--red);} .chip.allowed{background:var(--green-lo);border-color:var(--green);color:var(--green);} .chip.gone{opacity:.2;pointer-events:none;text-decoration:line-through;}
+.add-row { display:flex; gap:7px; }
+.add-input { flex:1; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:7px 11px; color:var(--hi); font-family:'DM Mono',monospace; font-size:12px; outline:none; transition:border-color .15s; user-select:text; }
+.add-input:focus{border-color:var(--amber);}
+.add-input::placeholder{color:var(--muted);}
+.add-btn-s { padding:7px 12px; background:var(--amber-lo); border:1px solid var(--amber); border-radius:8px; color:var(--amber); font-size:13px; cursor:pointer; }
+.add-btn-g { background:var(--green-lo); border-color:var(--green); color:var(--green); }
+.activate-bar { display:none; flex-direction:column; gap:12px; background:var(--card); border:1px solid var(--border); border-radius:14px; padding:18px 20px; }
+.activate-bar.show { display:flex; }
+.activate-bar-top { display:flex; align-items:center; justify-content:space-between; }
+.activate-bar-title { font-weight:600; color:var(--hi); font-size:14px; }
+.activate-bar-count { font-family:'DM Mono',monospace; font-size:11px; color:var(--dim); }
+.break-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.break-label { font-size:13px; color:var(--text); white-space:nowrap; }
+.mini-select { background:var(--bg); border:1px solid var(--border); border-radius:7px; padding:5px 9px; color:var(--hi); font-family:'DM Mono',monospace; font-size:12px; outline:none; cursor:pointer; }
+.dur-chips { display:flex; gap:7px; flex-wrap:wrap; }
+.dur-chip { padding:5px 14px; border-radius:20px; border:1px solid var(--border); background:transparent; color:var(--dim); font-size:13px; cursor:pointer; font-family:'Inter',sans-serif; transition:all .15s; }
+.dur-chip:hover{border-color:var(--amber);color:var(--text);}
+.dur-chip.sel{border-color:var(--amber);color:var(--amber);background:var(--amber-lo);}
+.start-btn { width:100%; padding:13px; background:var(--amber); border:none; border-radius:10px; color:#0C0D10; font-size:15px; font-weight:700; cursor:pointer; font-family:'Inter',sans-serif; transition:opacity .15s; }
+.start-btn:hover{opacity:.88;}
+.start-btn:disabled{opacity:.4;cursor:not-allowed;}
+.warning-txt { font-size:11px; color:var(--dim); font-family:'DM Mono',monospace; text-align:center; }
+.session-panel { border-left:1px solid var(--border); background:var(--surface); display:flex; flex-direction:column; align-items:center; padding:28px 24px; gap:20px; overflow-y:auto; }
+.ring-wrap { position:relative; width:186px; height:186px; flex-shrink:0; }
+.ring-svg { width:100%; height:100%; transform:rotate(-90deg); }
+.ring-track { fill:none; stroke:var(--border); stroke-width:7; }
+.ring-fill { fill:none; stroke:var(--amber); stroke-width:7; stroke-linecap:round; stroke-dasharray:534; stroke-dashoffset:534; transition:stroke-dashoffset 1s linear, stroke .4s; filter:drop-shadow(0 0 7px rgba(240,165,0,.45)); }
+.ring-fill.brk{stroke:var(--blue);filter:drop-shadow(0 0 7px rgba(91,141,239,.45));}
+.ring-fill.done{stroke:var(--green);filter:drop-shadow(0 0 7px rgba(62,201,122,.5));}
+.ring-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+.ring-time { font-family:'DM Mono',monospace; font-size:36px; font-weight:500; color:var(--hi); letter-spacing:-1px; }
+.ring-state { font-family:'DM Mono',monospace; font-size:10px; color:var(--dim); text-transform:uppercase; letter-spacing:.1em; margin-top:4px; }
+.active-goal-card { width:100%; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px 16px; display:none; flex-direction:column; gap:5px; }
+.active-goal-card.show{display:flex;}
+.ag-lbl { font-size:10px; font-family:'DM Mono',monospace; color:var(--dim); text-transform:uppercase; letter-spacing:.12em; }
+.ag-txt { color:var(--hi); font-size:13px; line-height:1.45; }
+.next-break-card { width:100%; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:11px 16px; display:none; align-items:center; justify-content:space-between; }
+.next-break-card.show{display:flex;}
+.nb-lbl { font-size:10px; font-family:'DM Mono',monospace; color:var(--dim); text-transform:uppercase; letter-spacing:.1em; }
+.nb-time { font-family:'DM Mono',monospace; font-size:14px; color:var(--blue); }
+.feed-wrap { width:100%; flex:1; display:flex; flex-direction:column; gap:5px; min-height:0; }
+.feed-lbl { font-size:10px; font-family:'DM Mono',monospace; color:var(--dim); text-transform:uppercase; letter-spacing:.12em; }
+.feed-list { flex:1; max-height:130px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
+.feed-item { display:flex; align-items:center; gap:9px; padding:7px 11px; background:var(--red-lo); border:1px solid rgba(224,92,92,.2); border-radius:8px; animation:slideIn .2s ease; }
+@keyframes slideIn{from{opacity:0;transform:translateX(8px);}}
+.feed-domain { font-family:'DM Mono',monospace; font-size:12px; color:var(--red); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.feed-t { font-family:'DM Mono',monospace; font-size:11px; color:var(--dim); }
+.feed-empty { color:var(--muted); font-size:12px; font-style:italic; text-align:center; padding:12px 0; }
+.stats-grid { width:100%; display:grid; grid-template-columns:repeat(3,1fr); gap:7px; }
+.stat-card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:11px 8px; text-align:center; }
+.stat-val { font-family:'DM Mono',monospace; font-size:20px; color:var(--hi); font-weight:500; }
+.stat-lbl { font-size:9px; color:var(--dim); margin-top:3px; font-family:'DM Mono',monospace; text-transform:uppercase; letter-spacing:.08em; }
+.overlay { display:none; position:fixed; inset:0; z-index:9000; background:rgba(10,11,15,.97); flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; padding:40px; }
+.overlay.show{display:flex;}
+.ov-icon{font-size:50px;} .ov-title{font-family:'Instrument Serif',serif;font-size:28px;color:var(--hi);} .ov-domain{font-family:'DM Mono',monospace;font-size:13px;color:var(--red);background:var(--red-lo);border:1px solid rgba(224,92,92,.3);border-radius:8px;padding:7px 16px;} .ov-sub{color:var(--dim);font-size:14px;line-height:1.6;max-width:400px;} .ov-hint{font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);}
+#breakOverlay{background:rgba(8,10,20,.98);}
+.brk-title{font-family:'Instrument Serif',serif;font-size:30px;color:var(--hi);}
+.brk-sub{color:var(--dim);font-size:14px;max-width:360px;line-height:1.6;}
+.brk-ring-wrap{position:relative;width:130px;height:130px;}
+.brk-ring-svg{width:100%;height:100%;transform:rotate(-90deg);}
+.brk-ring-track{fill:none;stroke:var(--border);stroke-width:6;}
+.brk-ring-fill{fill:none;stroke:var(--blue);stroke-width:6;stroke-linecap:round;stroke-dasharray:351;stroke-dashoffset:0;transition:stroke-dashoffset 1s linear;filter:drop-shadow(0 0 6px rgba(91,141,239,.5));}
+.brk-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'DM Mono',monospace;font-size:26px;color:var(--hi);}
+.brk-center-lbl{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin-top:2px;}
+.brk-note{font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;font-style:italic;}
+#noExitOverlay{background:rgba(10,11,15,.99);z-index:9999;}
+.ne-icon{font-size:56px;} .ne-title{font-family:'Instrument Serif',serif;font-size:32px;color:var(--hi);} .ne-sub{color:var(--dim);font-size:14px;max-width:400px;line-height:1.7;} .ne-code{font-family:'DM Mono',monospace;font-size:11px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:9px 16px;color:var(--muted);margin-top:4px;}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(60px);background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 18px;font-size:13px;color:var(--text);transition:transform .28s cubic-bezier(.34,1.56,.64,1);z-index:10000;pointer-events:none;white-space:nowrap;}
+.toast.show{transform:translateX(-50%) translateY(0);}
+::-webkit-scrollbar{width:4px;} ::-webkit-scrollbar-track{background:transparent;} ::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+/* Header icon buttons */
+.hdr-btn{background:none;border:1px solid var(--border);border-radius:8px;color:var(--dim);font-size:14px;cursor:pointer;padding:5px 9px;-webkit-app-region:no-drag;transition:color .15s,border-color .15s;line-height:1;}
+.hdr-btn:hover{color:var(--text);border-color:var(--muted);}
+/* Modal overlay */
+.modal-ov{display:none;position:fixed;inset:0;z-index:9500;background:rgba(10,11,15,.88);backdrop-filter:blur(4px);align-items:center;justify-content:center;}
+.modal-ov.show{display:flex;}
+.modal-box{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:28px 28px 22px;width:430px;display:flex;flex-direction:column;gap:18px;max-height:85vh;}
+.modal-wide{width:580px;}
+.modal-title{font-family:'Instrument Serif',serif;font-size:22px;color:var(--hi);}
+.modal-hdr-row{display:flex;align-items:center;justify-content:space-between;}
+.modal-close-btn{background:none;border:none;color:var(--dim);font-size:22px;cursor:pointer;padding:0 4px;line-height:1;}
+.modal-close-btn:hover{color:var(--text);}
+.modal-sect{display:flex;flex-direction:column;gap:8px;}
+.modal-lbl{font-family:'DM Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.12em;color:var(--dim);}
+.modal-hint{font-size:11px;color:var(--muted);line-height:1.6;}
+.key-row{display:flex;gap:6px;}
+.key-input{flex:1;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 13px;color:var(--hi);font-family:'DM Mono',monospace;font-size:13px;outline:none;transition:border-color .15s;user-select:text;}
+.key-input:focus{border-color:var(--amber);}
+.key-input::placeholder{color:var(--muted);}
+.key-eye{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:0 10px;cursor:pointer;font-size:14px;color:var(--dim);}
+.key-eye:hover{color:var(--text);}
+.modal-actions{display:flex;gap:10px;justify-content:flex-end;flex-shrink:0;}
+.modal-btn-sec{padding:9px 18px;background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;cursor:pointer;font-family:'Inter',sans-serif;}
+.modal-btn-sec:hover{border-color:var(--muted);}
+.modal-btn-pri{padding:9px 18px;background:var(--amber);border:none;border-radius:8px;color:#0C0D10;font-size:13px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;}
+.modal-btn-pri:hover{opacity:.88;}
+.modal-btn-danger{padding:9px 18px;background:var(--red-lo);border:1px solid var(--red);border-radius:8px;color:var(--red);font-size:13px;cursor:pointer;font-family:'Inter',sans-serif;}
+/* History */
+.hist-scroll{overflow-y:auto;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;padding-right:2px;}
+.hist-empty{text-align:center;color:var(--muted);font-style:italic;padding:28px;font-size:13px;}
+.hist-item{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;flex-shrink:0;}
+.hist-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.hist-date{font-family:'DM Mono',monospace;font-size:11px;color:var(--dim);}
+.hist-dur{font-family:'DM Mono',monospace;font-size:11px;color:var(--amber);background:var(--amber-lo);border:1px solid rgba(240,165,0,.3);border-radius:20px;padding:2px 9px;}
+.hist-goal{font-size:13px;color:var(--hi);line-height:1.45;}
+.hist-stats{display:flex;gap:14px;}
+.hist-stat{font-family:'DM Mono',monospace;font-size:11px;color:var(--dim);}
+/* Key badge in header */
+.key-missing{display:none;align-items:center;gap:6px;background:rgba(224,92,92,.1);border:1px solid var(--red);border-radius:20px;padding:4px 12px;font-size:11px;color:var(--red);font-family:'DM Mono',monospace;cursor:pointer;-webkit-app-region:no-drag;}
+.key-missing.show{display:flex;}
+/* Settings tabs */
+.stabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:4px;flex-shrink:0;}
+.stab{background:none;border:none;border-bottom:2px solid transparent;padding:8px 14px;color:var(--dim);font-size:13px;cursor:pointer;font-family:'Inter',sans-serif;margin-bottom:-1px;transition:color .15s,border-color .15s;}
+.stab:hover{color:var(--text);}
+.stab.active{color:var(--amber);border-bottom-color:var(--amber);}
+.stab-panel{display:none;flex-direction:column;gap:14px;flex:1;overflow-y:auto;min-height:0;}
+.stab-panel.active{display:flex;}
+/* Calendar banner */
+.cal-banner{display:none;align-items:center;gap:12px;background:rgba(91,141,239,.1);border:1px solid rgba(91,141,239,.4);border-radius:12px;padding:12px 16px;margin-bottom:4px;flex-shrink:0;}
+.cal-banner.show{display:flex;}
+.cal-banner-icon{font-size:20px;flex-shrink:0;}
+.cal-banner-body{flex:1;min-width:0;}
+.cal-banner-goal{font-size:13px;color:var(--hi);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cal-banner-meta{font-family:'DM Mono',monospace;font-size:11px;color:var(--blue);margin-top:2px;}
+.cal-banner-actions{display:flex;gap:7px;flex-shrink:0;}
+.cal-prepare-btn{padding:6px 14px;background:var(--blue);border:none;border-radius:8px;color:#fff;font-size:12px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;}
+.cal-dismiss-btn{padding:6px 10px;background:none;border:1px solid var(--border);border-radius:8px;color:var(--dim);font-size:12px;cursor:pointer;}
+/* Vital sites & YouTube toggle in block list */
+.vital-notice{display:flex;align-items:center;gap:8px;padding:9px 13px;background:rgba(62,201,122,.07);border:1px solid rgba(62,201,122,.25);border-radius:9px;font-size:12px;color:var(--green);}
+.yt-toggle-row{display:flex;align-items:center;gap:10px;padding:9px 13px;background:var(--red-lo);border:1px solid rgba(224,92,92,.2);border-radius:9px;cursor:pointer;user-select:none;}
+.yt-toggle-lbl{font-size:12px;color:var(--text);flex:1;}
+.yt-toggle-lbl span{color:var(--dim);font-size:11px;}
+.toggle-sw{width:32px;height:18px;background:var(--muted);border-radius:20px;position:relative;flex-shrink:0;transition:background .2s;}
+.toggle-sw.on{background:var(--green);}
+.toggle-sw::after{content:'';position:absolute;top:3px;left:3px;width:12px;height:12px;background:#fff;border-radius:50%;transition:left .2s;}
+.toggle-sw.on::after{left:17px;}
+/* Vital sites list in settings */
+.vital-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}
+.vital-chip{display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-family:'DM Mono',monospace;font-size:12px;background:var(--green-lo);border:1px solid var(--green);color:var(--green);cursor:pointer;}
+.vital-chip:hover{opacity:.7;}
+.ics-hint{font-size:11px;color:var(--dim);line-height:1.7;background:var(--card);border-radius:8px;padding:10px 12px;}
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">Deep<em>Work</em></span>
+  <div class="header-pill"><div class="pulse" id="pulse"></div><span id="headerStatus">no active session</span></div>
+  <div class="locked-badge" id="lockedBadge">🔒 SESSION LOCKED</div>
+  <div class="key-missing" id="keyMissingBadge" onclick="openSettings()" title="Click to add API key">⚠ No API key</div>
+  <div style="margin-left:auto;display:flex;gap:8px;-webkit-app-region:no-drag;">
+    <button class="hdr-btn" onclick="openHistory()" title="Session history">⏱ History</button>
+    <button class="hdr-btn" onclick="openSettings()" title="Settings">⚙</button>
+  </div>
+</header>
+
+<div class="app">
+  <div class="goal-panel">
+    <!-- Calendar upcoming session banner -->
+    <div class="cal-banner" id="calBanner">
+      <div class="cal-banner-icon">📅</div>
+      <div class="cal-banner-body">
+        <div class="cal-banner-goal" id="calBannerGoal">Upcoming session</div>
+        <div class="cal-banner-meta" id="calBannerMeta">starting soon</div>
+      </div>
+      <div class="cal-banner-actions">
+        <button class="cal-prepare-btn" onclick="prepareCalendarSession()">Prepare →</button>
+        <button class="cal-dismiss-btn" onclick="dismissCalBanner()">✕</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel-label">What's your goal right now?</div>
+      <textarea class="goal-textarea" id="goalInput" placeholder="e.g. Study for my biology exam, finish my React project, write the first chapter of my novel…"></textarea>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:9px;">
+      <button class="analyze-btn" id="analyzeBtn" onclick="analyzeGoal()"><span>⚡</span> Analyze & Build Block List</button>
+      <button class="manual-btn" id="manualBtn" onclick="startManual()">✏ Build list manually</button>
+      <div class="thinking" id="thinking"><div class="dots"><span></span><span></span><span></span></div>AI is deciding what to eliminate…</div>
+    </div>
+
+    <div class="ai-card" id="aiCard">
+      <div class="ai-goal-title" id="aiGoalTitle"></div>
+      <div class="ai-rationale" id="aiRationale"></div>
+
+      <!-- YouTube study mode toggle -->
+      <div class="yt-toggle-row" id="ytToggleRow" onclick="toggleYouTube()">
+        <span style="font-size:16px;">▶️</span>
+        <div class="yt-toggle-lbl">
+          <span id="ytToggleTitle">YouTube is blocked</span><br>
+          <span id="ytToggleSub" style="font-size:11px;color:var(--dim);">tap to enable Study Mode — allows videos &amp; search, blocks home feed, Shorts &amp; Trending</span>
+        </div>
+        <div class="toggle-sw" id="ytToggleSw"></div>
+      </div>
+
+      <!-- Vital sites notice -->
+      <div class="vital-notice" id="vitalNotice" style="display:none;">
+        <span>🛡</span><span id="vitalNoticeText"></span>
+      </div>
+
+      <div class="chip-group">
+        <div class="chip-group-label">🚫 Blocked — click to remove</div>
+        <div class="chips" id="blockedChips"></div>
+        <div class="add-row">
+          <input class="add-input" id="extraBlock" placeholder="Add site to block…" onkeydown="if(event.key==='Enter')addExtra('block')">
+          <button class="add-btn-s" onclick="addExtra('block')">+ Block</button>
+        </div>
+      </div>
+      <div class="chip-group">
+        <div class="chip-group-label">✅ Allowed — helps your goal</div>
+        <div class="chips" id="allowedChips"></div>
+        <div class="add-row">
+          <input class="add-input" id="extraAllow" placeholder="Allow a site…" onkeydown="if(event.key==='Enter')addExtra('allow')">
+          <button class="add-btn-s add-btn-g" onclick="addExtra('allow')">+ Allow</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="activate-bar" id="activateBar">
+      <div class="activate-bar-top"><span class="activate-bar-title">Configure session</span><span class="activate-bar-count" id="blockCount">0 sites blocked</span></div>
+      <div>
+        <div class="panel-label" style="margin-bottom:7px;">Session length</div>
+        <div class="dur-chips">
+          <button class="dur-chip sel" onclick="setDur(25,this)">25 min</button>
+          <button class="dur-chip" onclick="setDur(45,this)">45 min</button>
+          <button class="dur-chip" onclick="setDur(60,this)">1 hr</button>
+          <button class="dur-chip" onclick="setDur(90,this)">90 min</button>
+          <button class="dur-chip" onclick="setDur(120,this)">2 hr</button>
+        </div>
+      </div>
+      <div>
+        <div class="panel-label" style="margin-bottom:7px;">Break schedule</div>
+        <div class="break-row">
+          <span class="break-label">Break every</span>
+          <select class="mini-select" id="breakInterval">
+            <option value="20">20 min</option><option value="25" selected>25 min</option>
+            <option value="30">30 min</option><option value="45">45 min</option><option value="0">No breaks</option>
+          </select>
+          <span class="break-label">for</span>
+          <select class="mini-select" id="breakDuration">
+            <option value="3">3 min</option><option value="5" selected>5 min</option>
+            <option value="10">10 min</option><option value="15">15 min</option>
+          </select>
+        </div>
+      </div>
+      <button class="start-btn" id="startBtn" onclick="startSession()">Lock in & start →</button>
+      <div class="warning-txt">⚠ Once started, the session cannot be ended. No exceptions.</div>
+    </div>
+  </div>
+
+  <div class="session-panel">
+    <div class="ring-wrap">
+      <svg class="ring-svg" viewBox="0 0 178 178">
+        <circle class="ring-track" cx="89" cy="89" r="85"/>
+        <circle class="ring-fill" id="ringFill" cx="89" cy="89" r="85"/>
+      </svg>
+      <div class="ring-center"><div class="ring-time" id="ringTime">–:––</div><div class="ring-state" id="ringState">waiting</div></div>
+    </div>
+    <div class="active-goal-card" id="activeGoalCard"><div class="ag-lbl">Current goal</div><div class="ag-txt" id="agTxt"></div></div>
+    <div class="next-break-card" id="nextBreakCard"><div class="nb-lbl">Next break in</div><div class="nb-time" id="nbTime">–:––</div></div>
+    <div class="feed-wrap">
+      <div class="feed-lbl">Block log</div>
+      <div class="feed-list" id="feedList"><div class="feed-empty">Blocked attempts appear here.</div></div>
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-val" id="sSess">0</div><div class="stat-lbl">Sessions</div></div>
+      <div class="stat-card"><div class="stat-val" id="sMin">0</div><div class="stat-lbl">Min focused</div></div>
+      <div class="stat-card"><div class="stat-val" id="sBlk">0</div><div class="stat-lbl">Blocked</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Overlays -->
+<div class="overlay" id="blockOverlay">
+  <div class="ov-icon">🚫</div>
+  <div class="ov-title">Blocked</div>
+  <div class="ov-domain" id="ovDomain">example.com</div>
+  <div class="ov-sub" id="ovSub"></div>
+  <div class="ov-hint">This closes automatically in <span id="ovCountdown">4</span>s.</div>
+</div>
+<div class="overlay" id="breakOverlay">
+  <div class="brk-title">Break time 🌿</div>
+  <div class="brk-sub">Step away. Stretch, breathe, hydrate. Session resumes automatically — no skip.</div>
+  <div class="brk-ring-wrap">
+    <svg class="brk-ring-svg" viewBox="0 0 112 112">
+      <circle class="brk-ring-track" cx="56" cy="56" r="50"/>
+      <circle class="brk-ring-fill" id="brkRingFill" cx="56" cy="56" r="50"/>
+    </svg>
+    <div class="brk-center"><div id="brkTimer">5:00</div><div class="brk-center-lbl">remaining</div></div>
+  </div>
+  <div class="brk-note">No way to skip. Get some water.</div>
+</div>
+<div class="overlay" id="noExitOverlay">
+  <div class="ne-icon">🔐</div>
+  <div class="ne-title">You're locked in</div>
+  <div class="ne-sub">There is no emergency exit. No unlock code. No way to end the session early. You committed — honour it.</div>
+  <div class="ne-code" id="neCountdown">This message closes in 5 seconds.</div>
+</div>
+
+<!-- Settings modal -->
+<div class="modal-ov" id="settingsOv" onclick="if(event.target===this)closeSettings()">
+  <div class="modal-box" style="width:480px;max-height:82vh;">
+    <div class="modal-hdr-row" style="flex-shrink:0;">
+      <div class="modal-title">Settings</div>
+      <button class="modal-close-btn" onclick="closeSettings()">×</button>
+    </div>
+    <div class="stabs">
+      <button class="stab active" onclick="switchSettingsTab('key',this)">API Key</button>
+      <button class="stab" onclick="switchSettingsTab('calendar',this)">📅 Calendar</button>
+      <button class="stab" onclick="switchSettingsTab('protection',this)">🛡 Protection</button>
+    </div>
+
+    <!-- Tab: API Key -->
+    <div class="stab-panel active" id="stab-key">
+      <div class="modal-sect">
+        <div class="modal-lbl">Anthropic API Key</div>
+        <div class="key-row">
+          <input type="password" class="key-input" id="apiKeyInput" placeholder="sk-ant-api03-…" onkeydown="if(event.key==='Enter')saveSettings()">
+          <button class="key-eye" id="keyEye" onclick="toggleKeyVis()">👁</button>
+        </div>
+        <div class="modal-hint">Get your key at console.anthropic.com → API Keys. Stored locally, never leaves this app.</div>
+      </div>
+    </div>
+
+    <!-- Tab: Calendar -->
+    <div class="stab-panel" id="stab-calendar">
+      <div class="modal-sect">
+        <div class="modal-lbl">Google Calendar ICS URL</div>
+        <input class="key-input" id="icsUrlInput" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" style="font-size:11px;">
+        <div class="ics-hint">
+          <b>How to get your ICS URL:</b><br>
+          1. Open Google Calendar → Settings (⚙) → your calendar<br>
+          2. Scroll to <i>"Integrate calendar"</i><br>
+          3. Copy the <b>Secret address in iCal format</b> link<br>
+          Works with any calendar that exports ICS (Outlook, Apple Calendar, etc.)
+        </div>
+      </div>
+      <div class="modal-sect">
+        <div class="modal-lbl">Auto-start sessions</div>
+        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+          <input type="checkbox" id="calEnabled" style="width:16px;height:16px;accent-color:var(--amber);">
+          <span style="font-size:13px;color:var(--text);">Automatically prepare a session when a calendar event is about to start</span>
+        </label>
+      </div>
+      <div class="modal-sect">
+        <div class="modal-lbl">Warning time</div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:13px;color:var(--text);">Notify me</span>
+          <select class="mini-select" id="calWarnMins">
+            <option value="2">2 min</option>
+            <option value="5" selected>5 min</option>
+            <option value="10">10 min</option>
+            <option value="15">15 min</option>
+          </select>
+          <span style="font-size:13px;color:var(--text);">before each event</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Protection -->
+    <div class="stab-panel" id="stab-protection">
+      <div class="modal-sect">
+        <div class="modal-lbl">Vital sites — never blocked</div>
+        <div class="modal-hint">These sites are always allowed, even during a session. Add tools you genuinely need for work.</div>
+        <div class="vital-chips" id="vitalChips"></div>
+        <div class="add-row" style="margin-top:8px;">
+          <input class="add-input" id="vitalInput" placeholder="zoom.us, mail.google.com…" onkeydown="if(event.key==='Enter')addVitalSite()">
+          <button class="add-btn-s add-btn-g" onclick="addVitalSite()">+ Add</button>
+        </div>
+      </div>
+      <div class="modal-sect">
+        <div class="modal-lbl">Quick presets</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button class="add-btn-s add-btn-g" style="font-size:11px;padding:4px 10px;" onclick="addVitalPreset('zoom.us')">zoom.us</button>
+          <button class="add-btn-s add-btn-g" style="font-size:11px;padding:4px 10px;" onclick="addVitalPreset('meet.google.com')">meet.google.com</button>
+          <button class="add-btn-s add-btn-g" style="font-size:11px;padding:4px 10px;" onclick="addVitalPreset('teams.microsoft.com')">teams.microsoft.com</button>
+          <button class="add-btn-s add-btn-g" style="font-size:11px;padding:4px 10px;" onclick="addVitalPreset('webex.com')">webex.com</button>
+          <button class="add-btn-s add-btn-g" style="font-size:11px;padding:4px 10px;" onclick="addVitalPreset('mail.google.com')">mail.google.com</button>
+          <button class="add-btn-s add-btn-g" style="font-size:11px;padding:4px 10px;" onclick="addVitalPreset('outlook.com')">outlook.com</button>
+          <button class="add-btn-s add-btn-g" style="font-size:11px;padding:4px 10px;" onclick="addVitalPreset('classroom.google.com')">classroom.google.com</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-actions" style="flex-shrink:0;margin-top:auto;padding-top:8px;border-top:1px solid var(--border);">
+      <button class="modal-btn-sec" onclick="closeSettings()">Cancel</button>
+      <button class="modal-btn-pri" onclick="saveAllSettings()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- History modal -->
+<div class="modal-ov" id="historyOv" onclick="if(event.target===this)closeHistory()">
+  <div class="modal-box modal-wide" style="height:70vh;">
+    <div class="modal-hdr-row" style="flex-shrink:0;">
+      <div class="modal-title">Session History</div>
+      <button class="modal-close-btn" onclick="closeHistory()">×</button>
+    </div>
+    <div class="hist-scroll" id="histList"></div>
+    <div class="modal-actions" style="flex-shrink:0;">
+      <button class="modal-btn-danger" onclick="clearHistory()">Clear history</button>
+      <button class="modal-btn-pri" onclick="closeHistory()">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── State ──
+let blocked=[], allowed=[], sessionActive=false, onBreak=false;
+let durSecs=25*60, remaining=25*60, secsUntilBreak=Infinity;
+let brkIntervalMins=25, brkDurMins=5, brkRemaining=0;
+let ticker=null, brkTicker=null, currentGoal='', feedEmpty=true;
+let ovTimer=null, neTimer=null, ovCdTimer=null;
+let blocksAtSessionStart=0;
+
+const today=new Date().toDateString();
+if(localStorage.getItem('dw_date')!==today){['dw_sess','dw_min','dw_blk'].forEach(k=>localStorage.setItem(k,'0'));localStorage.setItem('dw_date',today);}
+let statSess=+localStorage.getItem('dw_sess')||0, statMin=+localStorage.getItem('dw_min')||0, statBlk=+localStorage.getItem('dw_blk')||0;
+updateStats(); updateRing(); checkKeyBadge();
+
+// ── Electron IPC hooks ──
+if(window.deepwork){
+  window.deepwork.onDomainBlocked(domain=>{ logBlock(domain); showBlockOv(domain); });
+  window.deepwork.onQuitBlocked(()=>showNoExit());
+  window.deepwork.onResumeSession(state=>resumeSession(state));
+}
+
+// ── Analyze ──
+async function analyzeGoal(){
+  const goal=document.getElementById('goalInput').value.trim();
+  if(!goal){toast('Describe your goal first.');return;}
+  const apiKey=getApiKey();
+  if(!apiKey){openSettings();toast('Add your Anthropic API key first.');return;}
+  currentGoal=goal; setAnalyzing(true);
+  const sys=`You are a ruthless focus assistant. Given a goal, decide:
+1. BLOCK: every distracting site/app — social, entertainment, news, anime, YouTube, gaming, messaging. Be aggressive. 15-30 domains.
+2. ALLOW: only sites that directly help this specific goal. 3-10 domains.
+Return ONLY valid JSON: {"goalSummary":"...","rationale":"...","block":["domain.com",...],"allow":["domain.com",...]}
+No protocol, no www, no markdown.`;
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        'x-api-key':apiKey,
+        'anthropic-version':'2023-06-01',
+        'anthropic-dangerous-allow-browser':'true'
+      },
+      body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:1000,system:sys,messages:[{role:'user',content:`My goal: ${goal}`}]})
+    });
+    if(!res.ok){const err=await res.json().catch(()=>({}));throw new Error(err.error?.message||`HTTP ${res.status}`);}
+    const data=await res.json();
+    const parsed=JSON.parse(data.content.map(b=>b.text||'').join('').replace(/```json|```/g,'').trim());
+    blocked=parsed.block||[]; allowed=parsed.allow||[];
+    applyVitalSites();
+    resetYouTubeToggle();
+    document.getElementById('aiGoalTitle').textContent=parsed.goalSummary||goal;
+    document.getElementById('aiRationale').textContent=parsed.rationale||'';
+    renderChips();
+    document.getElementById('aiCard').classList.add('show');
+    document.getElementById('activateBar').classList.add('show');
+    updateBlockCount();
+  }catch(e){toast('Error: '+e.message);console.error(e);}
+  setAnalyzing(false);
+}
+function setAnalyzing(on){
+  document.getElementById('analyzeBtn').disabled=on;
+  document.getElementById('manualBtn').disabled=on;
+  document.getElementById('thinking').classList.toggle('show',on);
+}
+
+function startManual(){
+  const goal=document.getElementById('goalInput').value.trim();
+  currentGoal=goal||'Focus session';
+  blocked=[]; allowed=[];
+  applyVitalSites();
+  resetYouTubeToggle();
+  document.getElementById('aiGoalTitle').textContent=currentGoal;
+  document.getElementById('aiRationale').textContent='Add the sites you want to block and allow below.';
+  renderChips();
+  document.getElementById('aiCard').classList.add('show');
+  document.getElementById('activateBar').classList.add('show');
+  updateBlockCount();
+}
+
+// ── Chips ──
+function renderChips(){
+  const bc=document.getElementById('blockedChips'),ac=document.getElementById('allowedChips');
+  bc.innerHTML='';ac.innerHTML='';
+  blocked.forEach(d=>bc.appendChild(chip(d,'blocked',()=>{blocked=blocked.filter(x=>x!==d);renderChips();updateBlockCount();updateYouTubeToggleVisibility();})));
+  allowed.forEach(d=>ac.appendChild(chip(d,'allowed',()=>{allowed=allowed.filter(x=>x!==d);renderChips();})));
+  updateYouTubeToggleVisibility();
+}
+function chip(domain,type,onRm){
+  const c=document.createElement('div');c.className=`chip ${type}`;
+  c.innerHTML=`<span>●</span><span>${domain}</span>`;c.title='Click to remove';
+  c.onclick=()=>{c.classList.add('gone');setTimeout(onRm,200);};return c;
+}
+function addExtra(type){
+  const id=type==='block'?'extraBlock':'extraAllow';
+  let v=document.getElementById(id).value.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/.*$/,'');
+  if(!v||!v.includes('.')){toast('Enter a valid domain');return;}
+  if(type==='block')blocked.push(v);else allowed.push(v);
+  document.getElementById(id).value='';renderChips();updateBlockCount();
+}
+function updateBlockCount(){document.getElementById('blockCount').textContent=`${blocked.length} sites blocked`;}
+
+// ── Duration ──
+function setDur(mins,btn){
+  if(sessionActive)return;
+  document.querySelectorAll('.dur-chip').forEach(b=>b.classList.remove('sel'));btn.classList.add('sel');
+  durSecs=mins*60;remaining=durSecs;updateRing();
+}
+
+// ── Session ──
+function startSession(){
+  if(blocked.length===0){toast('No sites to block.');return;}
+  brkIntervalMins=+document.getElementById('breakInterval').value;
+  brkDurMins=+document.getElementById('breakDuration').value;
+  secsUntilBreak=brkIntervalMins>0?brkIntervalMins*60:Infinity;
+  sessionActive=true;remaining=durSecs;onBreak=false;
+  blocksAtSessionStart=statBlk;
+  lockUI(true);
+  document.getElementById('pulse').classList.add('on');
+  document.getElementById('headerStatus').textContent='session active';
+  document.getElementById('activeGoalCard').classList.add('show');
+  document.getElementById('agTxt').textContent=currentGoal;
+  if(brkIntervalMins>0)document.getElementById('nextBreakCard').classList.add('show');
+  document.getElementById('ringState').textContent='focusing';
+  document.getElementById('ringFill').classList.remove('brk','done');
+  clearFeed();updateRing();updateNB();
+  if(window.deepwork)window.deepwork.sessionStart({blockedDomains:blocked,remaining:durSecs,durationSecs:durSecs,goal:currentGoal,breakIntervalMins:brkIntervalMins,breakDurationMins:brkDurMins,youtubeStudyMode:ytStudyMode});
+  ticker=setInterval(tick,1000);
+  toast(`Session locked — ${blocked.length} sites blocked 🔒`);
+}
+
+function resumeSession(state){
+  currentGoal=state.goal||'';blocked=state.blockedDomains||[];durSecs=state.durationSecs||25*60;
+  remaining=state.remaining||durSecs;brkIntervalMins=state.breakIntervalMins||25;brkDurMins=state.breakDurationMins||5;
+  secsUntilBreak=brkIntervalMins>0?brkIntervalMins*60:Infinity;
+  sessionActive=true;onBreak=false;
+  lockUI(true);
+  document.getElementById('pulse').classList.add('on');
+  document.getElementById('headerStatus').textContent='session active';
+  document.getElementById('activeGoalCard').classList.add('show');
+  document.getElementById('agTxt').textContent=currentGoal;
+  if(brkIntervalMins>0)document.getElementById('nextBreakCard').classList.add('show');
+  document.getElementById('ringState').textContent='focusing';
+  clearFeed();updateRing();updateNB();
+  ticker=setInterval(tick,1000);
+  toast('Session resumed — still locked 🔒');
+}
+
+function tick(){
+  if(onBreak)return;
+  remaining--;secsUntilBreak--;
+  updateRing();updateNB();
+  if(window.deepwork)window.deepwork.sessionTick(remaining);
+  if(secsUntilBreak<=0&&brkIntervalMins>0&&remaining>0){triggerBreak();return;}
+  if(remaining<=0)completeSession();
+}
+
+function completeSession(){
+  clearInterval(ticker);sessionActive=false;
+  statSess++;statMin+=Math.round(durSecs/60);saveStats();updateStats();
+  addHistoryEntry(currentGoal,Math.round(durSecs/60),blocked.length,statBlk-blocksAtSessionStart);
+  lockUI(false);
+  document.getElementById('pulse').classList.remove('on','brk');
+  document.getElementById('headerStatus').textContent='no active session';
+  document.getElementById('activeGoalCard').classList.remove('show');
+  document.getElementById('nextBreakCard').classList.remove('show');
+  document.getElementById('ringState').textContent='complete!';
+  document.getElementById('ringFill').classList.add('done');
+  document.getElementById('breakOverlay').classList.remove('show');
+  closeBlockOv();
+  if(window.deepwork)window.deepwork.sessionEnd();
+  resetYouTubeToggle();
+  toast('🎉 Session complete! Excellent work.');
+}
+
+// ── Break ──
+function triggerBreak(){
+  onBreak=true;brkRemaining=brkDurMins*60;
+  document.getElementById('pulse').classList.remove('on');document.getElementById('pulse').classList.add('brk');
+  document.getElementById('headerStatus').textContent='on break';
+  document.getElementById('ringFill').classList.add('brk');document.getElementById('ringState').textContent='break';
+  closeBlockOv();document.getElementById('breakOverlay').classList.add('show');
+  updateBrkRing();brkTicker=setInterval(brkTick,1000);
+}
+function brkTick(){brkRemaining--;updateBrkRing();if(brkRemaining<=0)endBreak();}
+function endBreak(){
+  clearInterval(brkTicker);onBreak=false;secsUntilBreak=brkIntervalMins*60;
+  document.getElementById('breakOverlay').classList.remove('show');
+  document.getElementById('pulse').classList.remove('brk');document.getElementById('pulse').classList.add('on');
+  document.getElementById('headerStatus').textContent='session active';
+  document.getElementById('ringFill').classList.remove('brk');document.getElementById('ringState').textContent='focusing';
+  updateNB();toast('Break over — back to work!');
+}
+function updateBrkRing(){
+  const m=Math.floor(brkRemaining/60).toString().padStart(2,'0'),s=(brkRemaining%60).toString().padStart(2,'0');
+  document.getElementById('brkTimer').textContent=`${m}:${s}`;
+  document.getElementById('brkRingFill').style.strokeDashoffset=351*(brkRemaining/(brkDurMins*60));
+}
+
+// ── Ring / NB ──
+function updateRing(){
+  const m=Math.floor(remaining/60).toString().padStart(2,'0'),s=(remaining%60).toString().padStart(2,'0');
+  document.getElementById('ringTime').textContent=`${m}:${s}`;
+  document.getElementById('ringFill').style.strokeDashoffset=534*Math.max(0,remaining/durSecs);
+}
+function updateNB(){
+  if(brkIntervalMins<=0)return;
+  const sn=Math.max(0,secsUntilBreak);
+  const m=Math.floor(sn/60).toString().padStart(2,'0'),s=(sn%60).toString().padStart(2,'0');
+  document.getElementById('nbTime').textContent=`${m}:${s}`;
+}
+
+// ── Lock UI ──
+function lockUI(locked){
+  ['goalInput','analyzeBtn','manualBtn','startBtn'].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=locked;});
+  document.querySelectorAll('.dur-chip,.mini-select,.chip,.add-btn-s,.add-input').forEach(el=>{el.style.pointerEvents=locked?'none':'';el.style.opacity=locked?'0.3':'';});
+  document.getElementById('lockedBadge').classList.toggle('show',locked);
+}
+
+// ── Block overlay ──
+function showBlockOv(domain){
+  document.getElementById('ovDomain').textContent=domain;
+  document.getElementById('ovSub').textContent=`You're supposed to be: "${currentGoal}". ${domain} isn't part of that.`;
+  document.getElementById('blockOverlay').classList.add('show');
+  let cd=4;document.getElementById('ovCountdown').textContent=cd;
+  clearInterval(ovCdTimer);
+  ovCdTimer=setInterval(()=>{cd--;document.getElementById('ovCountdown').textContent=cd;if(cd<=0){clearInterval(ovCdTimer);closeBlockOv();}},1000);
+}
+function closeBlockOv(){document.getElementById('blockOverlay').classList.remove('show');clearInterval(ovCdTimer);}
+
+// ── No-exit overlay ──
+function showNoExit(){
+  const ol=document.getElementById('noExitOverlay');ol.classList.add('show');
+  let cd=5;document.getElementById('neCountdown').textContent=`This message closes in ${cd} seconds.`;
+  clearInterval(neTimer);
+  neTimer=setInterval(()=>{cd--;if(cd<=0){clearInterval(neTimer);ol.classList.remove('show');}else document.getElementById('neCountdown').textContent=`This message closes in ${cd} seconds.`;},1000);
+}
+
+// ── Feed ──
+function clearFeed(){feedEmpty=true;document.getElementById('feedList').innerHTML='<div class="feed-empty">Blocked attempts appear here.</div>';}
+function logBlock(domain){
+  const list=document.getElementById('feedList');
+  if(feedEmpty){list.innerHTML='';feedEmpty=false;}
+  const t=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  const item=document.createElement('div');item.className='feed-item';
+  item.innerHTML=`<span>🚫</span><span class="feed-domain">${domain}</span><span class="feed-t">${t}</span>`;
+  list.prepend(item);statBlk++;saveStats();updateStats();
+}
+
+// ── Stats ──
+function updateStats(){document.getElementById('sSess').textContent=statSess;document.getElementById('sMin').textContent=statMin;document.getElementById('sBlk').textContent=statBlk;}
+function saveStats(){localStorage.setItem('dw_sess',statSess);localStorage.setItem('dw_min',statMin);localStorage.setItem('dw_blk',statBlk);}
+
+// ── Toast ──
+let toastT;
+function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2800);}
+
+// ── API Key ──
+function getApiKey(){return localStorage.getItem('dw_api_key')||'';}
+
+function checkKeyBadge(){
+  document.getElementById('keyMissingBadge').classList.toggle('show',!getApiKey());
+}
+
+function switchSettingsTab(tab, btn) {
+  document.querySelectorAll('.stab').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.stab-panel').forEach(p=>p.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  document.getElementById('stab-'+tab).classList.add('active');
+}
+
+function openSettings(tab){
+  document.getElementById('apiKeyInput').value=getApiKey();
+  document.getElementById('apiKeyInput').type='password';
+  document.getElementById('keyEye').textContent='👁';
+  // Load calendar settings
+  loadCalendarSettingsUI();
+  // Load vital sites
+  renderVitalChips();
+  document.getElementById('settingsOv').classList.add('show');
+  if(tab){
+    const btn=document.querySelector(`.stab[onclick*="${tab}"]`);
+    switchSettingsTab(tab, btn);
+  } else {
+    switchSettingsTab('key', document.querySelector('.stab'));
+  }
+}
+
+function closeSettings(){document.getElementById('settingsOv').classList.remove('show');}
+
+function saveAllSettings(){
+  // Save API key
+  const key=document.getElementById('apiKeyInput').value.trim();
+  if(key) { localStorage.setItem('dw_api_key',key); checkKeyBadge(); }
+  // Save calendar settings
+  const icsUrl=document.getElementById('icsUrlInput').value.trim();
+  const enabled=document.getElementById('calEnabled').checked;
+  const warnMins=+document.getElementById('calWarnMins').value;
+  if(window.deepwork) window.deepwork.setCalendarSettings({icsUrl,enabled,warnMins});
+  else localStorage.setItem('dw_cal',JSON.stringify({icsUrl,enabled,warnMins}));
+  closeSettings();
+  toast('Settings saved ✓');
+}
+
+// Keep backward compat for old saveSettings calls
+function saveSettings(){ saveAllSettings(); }
+
+function toggleKeyVis(){
+  const inp=document.getElementById('apiKeyInput'),eye=document.getElementById('keyEye');
+  if(inp.type==='password'){inp.type='text';eye.textContent='🙈';}
+  else{inp.type='password';eye.textContent='👁';}
+}
+
+async function loadCalendarSettingsUI(){
+  let cfg={icsUrl:'',enabled:false,warnMins:5};
+  if(window.deepwork) cfg=await window.deepwork.getCalendarSettings()||cfg;
+  else try{cfg=JSON.parse(localStorage.getItem('dw_cal')||'{}');}catch(_){}
+  document.getElementById('icsUrlInput').value=cfg.icsUrl||'';
+  document.getElementById('calEnabled').checked=!!cfg.enabled;
+  const sel=document.getElementById('calWarnMins');
+  sel.value=cfg.warnMins||5;
+}
+
+// ── Vital sites (always-allow, never blocked) ──
+function getVitalSites(){ return JSON.parse(localStorage.getItem('dw_vital')||'["zoom.us","meet.google.com","teams.microsoft.com"]'); }
+function saveVitalSites(v){ localStorage.setItem('dw_vital',JSON.stringify(v)); }
+
+function renderVitalChips(){
+  const wrap=document.getElementById('vitalChips');
+  if(!wrap)return;
+  const sites=getVitalSites();
+  wrap.innerHTML=sites.map(s=>`<div class="vital-chip" title="Click to remove" onclick="removeVitalSite('${s}')">🛡 ${s} ×</div>`).join('');
+}
+
+function addVitalSite(){
+  const inp=document.getElementById('vitalInput');
+  let v=inp.value.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/.*$/,'');
+  if(!v||!v.includes('.')){toast('Enter a valid domain');return;}
+  const sites=getVitalSites();
+  if(!sites.includes(v)){sites.push(v);saveVitalSites(sites);}
+  inp.value=''; renderVitalChips();
+}
+
+function addVitalPreset(domain){
+  const sites=getVitalSites();
+  if(!sites.includes(domain)){sites.push(domain);saveVitalSites(sites);}
+  renderVitalChips();
+}
+
+function removeVitalSite(domain){
+  saveVitalSites(getVitalSites().filter(s=>s!==domain));
+  renderVitalChips();
+}
+
+// Apply vital sites: remove them from blocked, add to allowed
+function applyVitalSites(){
+  const vital=getVitalSites();
+  if(!vital.length)return;
+  blocked=blocked.filter(d=>!vital.some(v=>d===v||d.endsWith('.'+v)));
+  vital.forEach(v=>{if(!allowed.includes(v))allowed.push(v);});
+  const notice=document.getElementById('vitalNotice');
+  const noticeText=document.getElementById('vitalNoticeText');
+  if(notice&&vital.length){
+    notice.style.display='flex';
+    noticeText.textContent=`${vital.length} vital site${vital.length>1?'s are':' is'} always allowed (${vital.slice(0,3).join(', ')}${vital.length>3?'…':''})`;
+  }
+}
+
+// ── YouTube study mode ──
+// Study Mode: youtube.com stays in blockedDomains at network level,
+// but main.js applies path-based filtering instead of full block.
+// We signal this via youtubeStudyMode flag in session-start data.
+let ytStudyMode=false;
+
+function toggleYouTube(){
+  ytStudyMode=!ytStudyMode;
+  document.getElementById('ytToggleSw').classList.toggle('on',ytStudyMode);
+  const title=document.getElementById('ytToggleTitle');
+  const sub=document.getElementById('ytToggleSub');
+  const row=document.getElementById('ytToggleRow');
+  if(ytStudyMode){
+    title.textContent='YouTube Study Mode ON ✓';
+    sub.textContent='Videos & search allowed — home feed, Shorts & Trending are blocked';
+    row.style.background='rgba(62,201,122,.07)';
+    row.style.borderColor='rgba(62,201,122,.25)';
+    row.style.color='var(--green)';
+    // Remove youtube.com from blocked list — main.js handles path-level filtering
+    blocked=blocked.filter(d=>d!=='youtube.com'&&!d.endsWith('.youtube.com'));
+  } else {
+    title.textContent='YouTube is blocked';
+    sub.textContent='tap to enable Study Mode — allows videos & search, blocks home feed, Shorts & Trending';
+    row.style.background='';
+    row.style.borderColor='';
+    row.style.color='';
+    // Put youtube back in blocked list
+    if(!blocked.includes('youtube.com'))blocked.push('youtube.com');
+  }
+  renderChips(); updateBlockCount();
+}
+
+function resetYouTubeToggle(){
+  ytStudyMode=false;
+  const sw=document.getElementById('ytToggleSw');
+  const title=document.getElementById('ytToggleTitle');
+  const sub=document.getElementById('ytToggleSub');
+  const row=document.getElementById('ytToggleRow');
+  if(sw)sw.classList.remove('on');
+  if(title)title.textContent='YouTube is blocked';
+  if(sub)sub.textContent='tap to enable Study Mode — allows videos & search, blocks home feed, Shorts & Trending';
+  if(row){row.style.background='';row.style.borderColor='';row.style.color='';}
+}
+
+// Show YouTube toggle only when youtube.com is in blocked list
+function updateYouTubeToggleVisibility(){
+  const row=document.getElementById('ytToggleRow');
+  if(!row)return;
+  const ytBlocked=blocked.some(d=>d==='youtube.com'||d.endsWith('.youtube.com'));
+  row.style.display=(ytBlocked||ytStudyMode)?'flex':'none';
+}
+
+// ── Calendar banner ──
+let calBannerTimer=null;
+let pendingCalSession=null;
+
+if(window.deepwork){
+  window.deepwork.onCalendarSession(data=>{
+    pendingCalSession=data;
+    document.getElementById('calBannerGoal').textContent=data.goal;
+    document.getElementById('calBanner').classList.add('show');
+    startCalBannerCountdown(data.msUntilStart);
+  });
+}
+
+function startCalBannerCountdown(msLeft){
+  clearInterval(calBannerTimer);
+  const meta=document.getElementById('calBannerMeta');
+  const tick=()=>{
+    if(msLeft<=0){
+      clearInterval(calBannerTimer);
+      meta.textContent='starting now';
+      if(pendingCalSession&&!sessionActive) prepareCalendarSession();
+      return;
+    }
+    const m=Math.floor(msLeft/60000),s=Math.floor((msLeft%60000)/1000);
+    meta.textContent=m>0?`starts in ${m}m ${s}s`:`starts in ${s}s`;
+    msLeft-=1000;
+  };
+  tick();
+  calBannerTimer=setInterval(tick,1000);
+}
+
+function prepareCalendarSession(){
+  if(!pendingCalSession)return;
+  dismissCalBanner();
+  const {goal,durationMins}=pendingCalSession;
+  document.getElementById('goalInput').value=goal;
+  // Select closest duration chip
+  const opts=[25,45,60,90,120];
+  const closest=opts.reduce((a,b)=>Math.abs(b-durationMins)<Math.abs(a-durationMins)?b:a);
+  document.querySelectorAll('.dur-chip').forEach(b=>{
+    const mins=parseInt(b.textContent)||( b.textContent.includes('1 hr')?60:b.textContent.includes('90')?90:b.textContent.includes('2')?120:25 );
+    if(mins===closest){b.classList.add('sel');setDur(closest,b);}
+    else b.classList.remove('sel');
+  });
+  // Trigger analysis
+  const apiKey=getApiKey();
+  if(apiKey) analyzeGoal();
+  else startManual();
+}
+
+function dismissCalBanner(){
+  clearInterval(calBannerTimer);
+  document.getElementById('calBanner').classList.remove('show');
+}
+
+// ── Session History ──
+function loadHistory(){return JSON.parse(localStorage.getItem('dw_history')||'[]');}
+function saveHistory(h){localStorage.setItem('dw_history',JSON.stringify(h.slice(0,50)));}
+
+function addHistoryEntry(goal,durationMins,blockedCount,blocksTriggered){
+  const h=loadHistory();
+  const now=new Date();
+  h.unshift({
+    id:Date.now(),
+    date:now.toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'}),
+    time:now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
+    goal,durationMins,blockedCount,blocksTriggered:Math.max(0,blocksTriggered)
+  });
+  saveHistory(h);
+}
+
+function openHistory(){renderHistory();document.getElementById('historyOv').classList.add('show');}
+function closeHistory(){document.getElementById('historyOv').classList.remove('show');}
+
+function clearHistory(){
+  if(!confirm('Clear all session history?'))return;
+  localStorage.removeItem('dw_history');
+  renderHistory();
+  toast('History cleared.');
+}
+
+function escHtml(str){return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+
+function renderHistory(){
+  const list=document.getElementById('histList');
+  const h=loadHistory();
+  if(!h.length){list.innerHTML='<div class="hist-empty">No completed sessions yet.<br>Finish a session to see it here.</div>';return;}
+  list.innerHTML=h.map(s=>`
+    <div class="hist-item">
+      <div class="hist-top">
+        <span class="hist-date">${s.date} · ${s.time}</span>
+        <span class="hist-dur">${s.durationMins} min</span>
+      </div>
+      <div class="hist-goal">${escHtml(s.goal)}</div>
+      <div class="hist-stats">
+        <span class="hist-stat">🚫 ${s.blockedCount} sites blocked</span>
+        <span class="hist-stat">⚡ ${s.blocksTriggered} attempts intercepted</span>
+      </div>
+    </div>`).join('');
+}
+
+// ── Keyboard ──
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    closeBlockOv();
+    closeSettings();
+    closeHistory();
+  }
+});
+</script>
+</body>
+</html>
